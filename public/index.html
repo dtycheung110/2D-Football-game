@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PIXEL FOOTBALL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Press Start 2P', monospace;
+    overflow: hidden;
+  }
+  #ui {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 900px;
+    padding: 10px 0 8px 0;
+  }
+  .score-block { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .player-label { font-size: 9px; }
+  .p1-label { color: #ff4466; }
+  .p2-label { color: #44aaff; }
+  .score-val  { font-size: 28px; }
+  .p1-score   { color: #ff4466; text-shadow: 0 0 12px #ff4466; }
+  .p2-score   { color: #44aaff; text-shadow: 0 0 12px #44aaff; }
+  #timer-block { text-align: center; }
+  #timer { font-size: 22px; color: #ffe066; text-shadow: 0 0 10px #ffe066; }
+  #timer-label { font-size: 7px; color: #888; margin-top: 3px; }
+  #gameCanvas { display: block; border: 3px solid #333; image-rendering: pixelated; }
+
+  /* ── Shared overlay base ── */
+  .screen {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.90);
+    z-index: 10;
+    font-family: 'Press Start 2P', monospace;
+  }
+  .screen.hidden { display: none; }
+
+  /* ── Main menu ── */
+  #overlay h1   { font-size: 38px; margin-bottom: 18px; letter-spacing: 2px; }
+  #overlay .sub { font-size: 10px; color: #aaa; margin-bottom: 30px; text-align: center; line-height: 2.2; }
+  #overlay .controls { display: flex; gap: 60px; margin-bottom: 32px; }
+  .ctrl-block { text-align: center; }
+  .ctrl-block .ctrl-title { font-size: 9px; margin-bottom: 12px; }
+  .ctrl-block .ctrl-keys  { font-size: 8px; color: #aaa; line-height: 2.4; }
+  .local-btns { display: flex; gap: 20px; margin-bottom: 14px; }
+  #btnOnline {
+    font-family: 'Press Start 2P', monospace; font-size: 11px;
+    padding: 12px 36px; border: 3px solid #00ccff; cursor: pointer;
+    background: #003344; color: #00ccff; letter-spacing: 1px;
+    transition: filter 0.1s;
+  }
+  #btnOnline:hover { filter: brightness(1.3); }
+  #btnOnline.disabled { opacity: 0.38; cursor: default; filter: none; }
+
+  /* ── Mode buttons (shared) ── */
+  .mode-btn {
+    font-family: 'Press Start 2P', monospace; font-size: 11px;
+    padding: 13px 20px; border: 3px solid transparent;
+    cursor: pointer; letter-spacing: 1px; transition: filter 0.1s;
+  }
+  .mode-btn:hover  { filter: brightness(1.25); }
+  .mode-btn:active { transform: scale(0.96); }
+  #btn1p { background: #ff4466; color: #000; border-color: #ff4466; }
+  #btn2p { background: #ffe066; color: #000; border-color: #ffe066; }
+
+  @keyframes blink-btn { 50% { opacity: 0; } }
+
+  /* ── Online sub-screens ── */
+  .online-title  { font-size: 24px; margin-bottom: 24px; }
+  .online-hint   { font-size: 9px; color: #aaa; margin-bottom: 36px; text-align: center; line-height: 2.4; }
+  .online-stack  { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .wide-btn      { width: 220px; text-align: center; }
+  .back-btn      { background: #1a1a1a; color: #888; border-color: #444; font-size: 9px; }
+  .back-btn:hover { background: #2a2a2a; color: #ccc; }
+
+  /* Room code display */
+  .room-code {
+    font-size: 52px; letter-spacing: 14px;
+    color: #ffe066; text-shadow: 0 0 18px #ffe066;
+    border: 3px solid #ffe066; background: #110e00;
+    padding: 14px 30px; margin: 16px 0 10px;
+  }
+  .wait-text { font-size: 9px; color: #aaa; margin: 16px 0 28px; min-height: 20px; }
+
+  /* Join code input */
+  #code-input {
+    font-family: 'Press Start 2P', monospace; font-size: 40px;
+    background: #000e22; color: #ffe066; border: 3px solid #44aaff;
+    padding: 12px 20px; letter-spacing: 14px; width: 240px;
+    text-align: center; text-transform: uppercase; outline: none;
+    margin: 16px 0 6px; caret-color: #ffe066;
+  }
+  #code-input::placeholder { color: #334; letter-spacing: 14px; }
+  #join-error { font-size: 8px; color: #ff4466; min-height: 20px; margin-bottom: 14px; }
+
+  /* ── Disconnect screen ── */
+  #disconnect-screen h2 { font-size: 26px; color: #ff4466; text-shadow: 0 0 14px #ff4466; margin-bottom: 20px; }
+  #disconnect-screen .dc-msg { font-size: 10px; color: #aaa; text-align: center; line-height: 2.2; margin-bottom: 10px; }
+  #disconnect-screen .dc-sub { font-size: 8px; color: #555; }
+
+  /* ── Winner screen ── */
+  #winner-screen { background: #000; z-index: 20; }
+  #winner-screen h1 { font-size: 36px; margin-bottom: 20px; }
+  #winner-screen .final-score { font-size: 36px; margin-bottom: 30px; color: #ffe066; }
+  #winner-screen .winner-name { font-size: 16px; margin-bottom: 38px; }
+  .end-btns { display: flex; gap: 18px; }
+  .end-btn  { font-family: 'Press Start 2P', monospace; font-size: 10px; padding: 12px 20px; border: none; cursor: pointer; }
+  #restartBtn { background: #ffe066; color: #000; animation: blink-btn 1s step-start infinite; }
+  #menuBtn    { background: #333; color: #fff; }
+  #menuBtn:hover { background: #555; }
+
+  /* ── Flash / pop / banners ── */
+  #flash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 9; opacity: 0;
+  }
+  #goal-pop {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%,-50%) scale(0);
+    font-family: 'Press Start 2P', monospace; font-size: 52px; font-weight: bold;
+    pointer-events: none; z-index: 11; text-shadow: 0 0 30px currentColor; opacity: 0;
+  }
+  #sudden-death-banner {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    font-family: 'Press Start 2P', monospace; font-size: 30px;
+    color: #ff4466; text-shadow: 0 0 20px #ff4466;
+    pointer-events: none; z-index: 12; opacity: 0; text-align: center; line-height: 1.8;
+  }
+  /* AI badge */
+  #ai-badge {
+    font-size: 7px; color: #44aaff; background: #001833;
+    border: 1px solid #44aaff44; padding: 2px 5px;
+    border-radius: 2px; margin-top: 4px; display: none;
+  }
+  /* Net badge for online */
+  #net-badge {
+    font-size: 7px; color: #00ccff; background: #001a22;
+    border: 1px solid #00ccff44; padding: 2px 5px;
+    border-radius: 2px; margin-top: 4px; display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div class="score-block">
+    <div class="player-label p1-label" id="p1-label">P1 &lt;ARROWS&gt;</div>
+    <div class="score-val p1-score" id="score1">0</div>
+  </div>
+  <div id="timer-block">
+    <div id="timer">3:00</div>
+    <div id="timer-label">TIME</div>
+  </div>
+  <div class="score-block" style="position:relative;align-items:center;">
+    <div class="player-label p2-label" id="p2-label">P2 &lt;WASD&gt;</div>
+    <div class="score-val p2-score" id="score2">0</div>
+    <div id="ai-badge">CPU</div>
+    <div id="net-badge">NET</div>
+  </div>
+</div>
+
+<canvas id="gameCanvas" width="900" height="560"></canvas>
+
+<!-- ── Main menu ── -->
+<div id="overlay" class="screen">
+  <h1 style="color:#ffe066;text-shadow:0 0 20px #ffe066;">PIXEL FOOTBALL</h1>
+  <div class="sub">Top-down 1v1 &nbsp;·&nbsp; Sudden Death overtime<br>Same keyboard or online!</div>
+  <div class="controls">
+    <div class="ctrl-block">
+      <div class="ctrl-title" style="color:#ff4466;">PLAYER 1</div>
+      <div class="ctrl-keys">↑ UP<br>↓ DOWN<br>← LEFT<br>→ RIGHT</div>
+    </div>
+    <div class="ctrl-block">
+      <div class="ctrl-title" style="color:#44aaff;">PLAYER 2</div>
+      <div class="ctrl-keys">W UP<br>S DOWN<br>A LEFT<br>D RIGHT</div>
+    </div>
+  </div>
+  <div class="local-btns">
+    <button class="mode-btn" id="btn1p">1 PLAYER</button>
+    <button class="mode-btn" id="btn2p">2 PLAYERS</button>
+  </div>
+  <button id="btnOnline">⚡ ONLINE PLAY</button>
+</div>
+
+<!-- ── Online sub-menu ── -->
+<div id="online-menu-screen" class="screen hidden">
+  <div class="online-title" style="color:#00ccff;text-shadow:0 0 16px #00ccff;">ONLINE PLAY</div>
+  <div class="online-hint">Use ARROW KEYS on your own machine<br>Create a room — share the 4-letter code</div>
+  <div class="online-stack">
+    <button class="mode-btn wide-btn" id="btnCreate" style="background:#ff4466;color:#000;border-color:#ff4466;">CREATE ROOM</button>
+    <button class="mode-btn wide-btn" id="btnJoin"   style="background:#ffe066;color:#000;border-color:#ffe066;">JOIN ROOM</button>
+    <button class="mode-btn wide-btn back-btn" id="btnOnlineBack">← BACK</button>
+  </div>
+</div>
+
+<!-- ── Create room / waiting ── -->
+<div id="create-room-screen" class="screen hidden">
+  <div class="online-title" style="color:#00ccff;text-shadow:0 0 16px #00ccff;">ROOM CODE</div>
+  <div style="font-size:9px;color:#aaa;">Share this with your opponent:</div>
+  <div class="room-code" id="room-code-display">????</div>
+  <div class="wait-text" id="wait-status">Waiting for opponent…</div>
+  <button class="mode-btn back-btn" id="btnCancelCreate">CANCEL</button>
+</div>
+
+<!-- ── Join room ── -->
+<div id="join-room-screen" class="screen hidden">
+  <div class="online-title" style="color:#00ccff;text-shadow:0 0 16px #00ccff;">JOIN ROOM</div>
+  <div style="font-size:9px;color:#aaa;margin-bottom:4px;">Enter the 4-letter room code:</div>
+  <input id="code-input" maxlength="4" placeholder="XXXX" autocomplete="off" spellcheck="false">
+  <div id="join-error"></div>
+  <div style="display:flex;gap:14px;">
+    <button class="mode-btn" id="btnJoinConfirm" style="background:#44aaff;color:#000;border-color:#44aaff;">JOIN</button>
+    <button class="mode-btn back-btn" id="btnCancelJoin">← BACK</button>
+  </div>
+</div>
+
+<!-- ── Disconnect notification ── -->
+<div id="disconnect-screen" class="screen hidden">
+  <h2>DISCONNECTED</h2>
+  <div class="dc-msg" id="disconnect-msg">Your opponent left the game.</div>
+  <div class="dc-sub">Returning to menu…</div>
+</div>
+
+<!-- ── Winner screen ── -->
+<div id="winner-screen" class="screen hidden">
+  <h1 id="winner-title"></h1>
+  <div class="final-score" id="final-score"></div>
+  <div class="winner-name" id="winner-name"></div>
+  <div class="end-btns">
+    <button class="end-btn" id="restartBtn">PLAY AGAIN</button>
+    <button class="end-btn" id="menuBtn">MENU</button>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div id="goal-pop"></div>
+<div id="sudden-death-banner"></div>
+
+<!-- Socket.io injected by server; gracefully absent when opening file:// directly -->
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// ── Constants ──────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+const W = 900, H = 560;
+const PITCH_X = 40, PITCH_Y = 40, PITCH_W = 820, PITCH_H = 480;
+const GOAL_W = 14, GOAL_H = 110;
+const GOAL_Y = PITCH_Y + (PITCH_H - GOAL_H) / 2;
+const PB_W = 100, PB_H = 230;
+const PB_Y  = PITCH_Y + (PITCH_H - PB_H) / 2;
+const PLAYER_R = 14, PLAYER_SPEED = 3.2;
+const BALL_R = 9, BALL_FRICTION = 0.985, BALL_SPEED_CAP = 11;
+
+const AI_SPEED    = 2.68;
+const AI_THINK_MS = 260;
+const AI_NOISE_ATK = 22;
+const AI_NOISE_DEF = 12;
+
+// ── Game state ────────────────────────────────────────────────────────────────
+let gameMode    = '2p';   // '1p' | '2p' | 'online'
+let state       = 'title';
+let score       = [0, 0];
+let timeLeft    = 180;
+let lastTime    = 0;
+let suddenDeath = false;
+
+let players, ball;
+const keys = {};
+
+// AI
+let aiThinkTimer = 0;
+let aiTarget     = { x: 0, y: 0 };
+let aiNoise      = { x: 0, y: 0 };
+
+// Online
+let socket        = null;
+let myPlayerIndex = 0;
+// Arrow-key state for network transmission (online mode only)
+const netKeys = { up: false, down: false, left: false, right: false };
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+function initEntities() {
+  players = [
+    { x: PITCH_X+PITCH_W*0.25, y: PITCH_Y+PITCH_H/2, vx:0, vy:0, color:'#ff4466',
+      up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight' },
+    { x: PITCH_X+PITCH_W*0.75, y: PITCH_Y+PITCH_H/2, vx:0, vy:0, color:'#44aaff',
+      up:'KeyW', down:'KeyS', left:'KeyA', right:'KeyD' },
+  ];
+  ball = { x: PITCH_X+PITCH_W/2, y: PITCH_Y+PITCH_H/2, vx:0, vy:0 };
+  aiThinkTimer = 0;
+  aiTarget = { x: players[1].x, y: players[1].y };
+  aiNoise  = { x: 0, y: 0 };
+}
+
+// ── Input ─────────────────────────────────────────────────────────────────────
+const ARROW_MAP = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right' };
+
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (gameMode === 'online' && socket?.connected && ARROW_MAP[e.code]) {
+    const k = ARROW_MAP[e.code];
+    if (!netKeys[k]) { netKeys[k] = true; socket.emit('keyState', { ...netKeys }); }
+    e.preventDefault();
+  }
+});
+document.addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (gameMode === 'online' && socket?.connected && ARROW_MAP[e.code]) {
+    const k = ARROW_MAP[e.code];
+    if (netKeys[k]) { netKeys[k] = false; socket.emit('keyState', { ...netKeys }); }
+  }
+});
+
+// ── Pitch drawing ─────────────────────────────────────────────────────────────
+function drawPitch() {
+  ctx.fillStyle = '#1a6b2a';
+  ctx.fillRect(PITCH_X, PITCH_Y, PITCH_W, PITCH_H);
+  const sw = PITCH_W / 10;
+  for (let i = 0; i < 10; i++) {
+    if (i % 2 === 0) { ctx.fillStyle = '#1c7330'; ctx.fillRect(PITCH_X+i*sw, PITCH_Y, sw, PITCH_H); }
+  }
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+  ctx.strokeRect(PITCH_X, PITCH_Y, PITCH_W, PITCH_H);
+  ctx.beginPath(); ctx.moveTo(PITCH_X+PITCH_W/2, PITCH_Y); ctx.lineTo(PITCH_X+PITCH_W/2, PITCH_Y+PITCH_H); ctx.stroke();
+  ctx.beginPath(); ctx.arc(PITCH_X+PITCH_W/2, PITCH_Y+PITCH_H/2, 60, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(PITCH_X+PITCH_W/2, PITCH_Y+PITCH_H/2, 3, 0, Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+  ctx.strokeRect(PITCH_X, PB_Y, PB_W, PB_H);
+  ctx.strokeRect(PITCH_X+PITCH_W-PB_W, PB_Y, PB_W, PB_H);
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.arc(PITCH_X+65, PITCH_Y+PITCH_H/2, 3, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(PITCH_X+PITCH_W-65, PITCH_Y+PITCH_H/2, 3, 0, Math.PI*2); ctx.fill();
+  [[PITCH_X,PITCH_Y],[PITCH_X+PITCH_W,PITCH_Y],[PITCH_X,PITCH_Y+PITCH_H],[PITCH_X+PITCH_W,PITCH_Y+PITCH_H]].forEach(([cx,cy],i)=>{
+    const a=[[0,Math.PI/2],[Math.PI/2,Math.PI],[-Math.PI/2,0],[Math.PI,3*Math.PI/2]][i];
+    ctx.beginPath(); ctx.arc(cx,cy,12,a[0],a[1]); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+  });
+  ctx.fillStyle='#ffffff22';
+  ctx.fillRect(PITCH_X-GOAL_W, GOAL_Y, GOAL_W, GOAL_H);
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2;
+  ctx.strokeRect(PITCH_X-GOAL_W, GOAL_Y, GOAL_W, GOAL_H);
+  ctx.fillStyle='#ffffff22';
+  ctx.fillRect(PITCH_X+PITCH_W, GOAL_Y, GOAL_W, GOAL_H);
+  ctx.strokeRect(PITCH_X+PITCH_W, GOAL_Y, GOAL_W, GOAL_H);
+}
+
+function drawPlayer(p) {
+  ctx.beginPath(); ctx.ellipse(p.x+3,p.y+4,PLAYER_R+2,PLAYER_R-2,0,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x,p.y,PLAYER_R,0,Math.PI*2);
+  ctx.fillStyle=p.color; ctx.fill();
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,0.4)'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(p.x-5,p.y-6); ctx.lineTo(p.x-5,p.y+6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(p.x+5,p.y-6); ctx.lineTo(p.x+5,p.y+6); ctx.stroke();
+}
+
+function drawAIBadge(p) {
+  ctx.fillStyle='#ffe066'; ctx.font='9px monospace'; ctx.textAlign='center';
+  ctx.fillText('AI', p.x, p.y-PLAYER_R-5);
+}
+
+function drawNetBadge(p, label) {
+  ctx.fillStyle = label === 'YOU' ? '#ffe066' : '#aaa';
+  ctx.font = '8px monospace'; ctx.textAlign = 'center';
+  ctx.fillText(label, p.x, p.y - PLAYER_R - 5);
+}
+
+function drawBall() {
+  ctx.beginPath(); ctx.ellipse(ball.x+3,ball.y+4,BALL_R+2,BALL_R-1,0,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(ball.x,ball.y,BALL_R,0,Math.PI*2);
+  ctx.fillStyle='#f0f0f0'; ctx.fill();
+  ctx.strokeStyle='#333'; ctx.lineWidth=1.5; ctx.stroke();
+  [0,Math.PI*2/5,Math.PI*4/5,Math.PI*6/5,Math.PI*8/5].forEach(a=>{
+    ctx.beginPath(); ctx.arc(ball.x+Math.cos(a)*4,ball.y+Math.sin(a)*4,2.2,0,Math.PI*2);
+    ctx.fillStyle='#333'; ctx.fill();
+  });
+  ctx.beginPath(); ctx.arc(ball.x,ball.y,2,0,Math.PI*2); ctx.fillStyle='#333'; ctx.fill();
+}
+
+// ── Player physics ────────────────────────────────────────────────────────────
+function updatePlayer(p) {
+  let ax=0,ay=0;
+  if (keys[p.up])    ay-=1;
+  if (keys[p.down])  ay+=1;
+  if (keys[p.left])  ax-=1;
+  if (keys[p.right]) ax+=1;
+  if (ax||ay){const l=Math.sqrt(ax*ax+ay*ay);ax/=l;ay/=l;}
+  p.vx=ax*PLAYER_SPEED; p.vy=ay*PLAYER_SPEED;
+  p.x=clamp(p.x+p.vx, PITCH_X+PLAYER_R, PITCH_X+PITCH_W-PLAYER_R);
+  p.y=clamp(p.y+p.vy, PITCH_Y+PLAYER_R, PITCH_Y+PITCH_H-PLAYER_R);
+}
+
+// ── AI ────────────────────────────────────────────────────────────────────────
+function recalcAITarget() {
+  const human = players[0];
+  // Human (P1, left side) threatens the RIGHT goal — that's P2/AI's goal to defend
+  const humanThreat = human.x > PITCH_X+PITCH_W*0.64 && ball.x > PITCH_X+PITCH_W*0.60;
+  if (humanThreat) {
+    aiTarget = {
+      x: clamp(PITCH_X+PITCH_W-58+aiNoise.x*0.4, PITCH_X+PLAYER_R, PITCH_X+PITCH_W-PLAYER_R),
+      y: clamp((ball.y*0.7+human.y*0.3)+aiNoise.y*0.5, PITCH_Y+PLAYER_R, PITCH_Y+PITCH_H-PLAYER_R),
+    };
+  } else {
+    // Attack: approach from the right of the ball to push it into the LEFT goal (P1's goal)
+    const dx=PITCH_X-ball.x, dy=GOAL_Y+GOAL_H/2-ball.y;
+    const len=Math.sqrt(dx*dx+dy*dy)||1;
+    aiTarget = {
+      x: clamp(ball.x-(dx/len)*(PLAYER_R+BALL_R+6)+aiNoise.x, PITCH_X+PLAYER_R, PITCH_X+PITCH_W-PLAYER_R),
+      y: clamp(ball.y-(dy/len)*(PLAYER_R+BALL_R+6)+aiNoise.y, PITCH_Y+PLAYER_R, PITCH_Y+PITCH_H-PLAYER_R),
+    };
+  }
+}
+
+function updateAI(dt) {
+  const ai = players[1];
+  aiThinkTimer += dt;
+  if (aiThinkTimer >= AI_THINK_MS) {
+    aiThinkTimer = 0;
+    const threat = players[0].x > PITCH_X+PITCH_W*0.64 && ball.x > PITCH_X+PITCH_W*0.60;
+    const n = threat ? AI_NOISE_DEF : AI_NOISE_ATK;
+    aiNoise = { x:(Math.random()-0.5)*2*n, y:(Math.random()-0.5)*2*n };
+    recalcAITarget();
+  }
+  const dx=aiTarget.x-ai.x, dy=aiTarget.y-ai.y, d=Math.sqrt(dx*dx+dy*dy);
+  if (d>1){ai.vx=(dx/d)*AI_SPEED; ai.vy=(dy/d)*AI_SPEED;}
+  else    {ai.vx=0; ai.vy=0;}
+  ai.x=clamp(ai.x+ai.vx, PITCH_X+PLAYER_R, PITCH_X+PITCH_W-PLAYER_R);
+  ai.y=clamp(ai.y+ai.vy, PITCH_Y+PLAYER_R, PITCH_Y+PITCH_H-PLAYER_R);
+}
+
+// ── Ball physics ──────────────────────────────────────────────────────────────
+function updateBall() {
+  ball.vx*=BALL_FRICTION; ball.vy*=BALL_FRICTION;
+  const spd=Math.sqrt(ball.vx*ball.vx+ball.vy*ball.vy);
+  if(spd>BALL_SPEED_CAP){ball.vx=ball.vx/spd*BALL_SPEED_CAP;ball.vy=ball.vy/spd*BALL_SPEED_CAP;}
+  ball.x+=ball.vx; ball.y+=ball.vy;
+  if(ball.y-BALL_R<PITCH_Y){ball.y=PITCH_Y+BALL_R;ball.vy*=-0.7;}
+  if(ball.y+BALL_R>PITCH_Y+PITCH_H){ball.y=PITCH_Y+PITCH_H-BALL_R;ball.vy*=-0.7;}
+  if(ball.x-BALL_R<PITCH_X){
+    if(ball.y>=GOAL_Y&&ball.y<=GOAL_Y+GOAL_H){
+      if(ball.x+BALL_R<PITCH_X-GOAL_W){ball.x=PITCH_X-GOAL_W+BALL_R;ball.vx*=-0.5;}
+    }else{ball.x=PITCH_X+BALL_R;ball.vx*=-0.7;}
+  }
+  if(ball.x+BALL_R>PITCH_X+PITCH_W){
+    if(ball.y>=GOAL_Y&&ball.y<=GOAL_Y+GOAL_H){
+      if(ball.x-BALL_R>PITCH_X+PITCH_W+GOAL_W){ball.x=PITCH_X+PITCH_W+GOAL_W-BALL_R;ball.vx*=-0.5;}
+    }else{ball.x=PITCH_X+PITCH_W-BALL_R;ball.vx*=-0.7;}
+  }
+}
+
+function playerBallCollision(p) {
+  const dx=ball.x-p.x, dy=ball.y-p.y, dist=Math.sqrt(dx*dx+dy*dy), min=PLAYER_R+BALL_R;
+  if(dist<min&&dist>0){
+    const nx=dx/dist,ny=dy/dist,rv=(ball.vx-p.vx)*nx+(ball.vy-p.vy)*ny;
+    ball.vx-=2*rv*nx; ball.vy-=2*rv*ny;
+    ball.vx+=p.vx*1.2; ball.vy+=p.vy*1.2;
+    ball.x=p.x+nx*(min+1); ball.y=p.y+ny*(min+1);
+  }
+}
+
+function playerPlayerCollision() {
+  const p0=players[0],p1=players[1];
+  const dx=p1.x-p0.x,dy=p1.y-p0.y,d=Math.sqrt(dx*dx+dy*dy);
+  if(d<PLAYER_R*2&&d>0){const nx=dx/d,ny=dy/d,ov=(PLAYER_R*2-d)/2;p0.x-=nx*ov;p0.y-=ny*ov;p1.x+=nx*ov;p1.y+=ny*ov;}
+}
+
+// ── Goal check ────────────────────────────────────────────────────────────────
+function checkGoal() {
+  if(ball.x-BALL_R<PITCH_X-GOAL_W/2&&ball.y>GOAL_Y&&ball.y<GOAL_Y+GOAL_H) return 1; // P2 scores (ball in P1's left goal)
+  if(ball.x+BALL_R>PITCH_X+PITCH_W+GOAL_W/2&&ball.y>GOAL_Y&&ball.y<GOAL_Y+GOAL_H) return 0; // P1 scores (ball in P2's right goal)
+  return -1;
+}
+
+// ── Celebrations ─────────────────────────────────────────────────────────────
+let celebrationTimer = 0;
+const CELEBRATION_DURATION = 2500;
+
+function scorerLabel(idx) {
+  if (gameMode === '1p')     return idx === 0 ? 'YOU!' : 'CPU!';
+  if (gameMode === 'online') return idx === myPlayerIndex ? 'YOU!' : 'OPP!';
+  return idx === 0 ? 'P1' : 'P2';
+}
+
+function showGoalEffects(scorer) {
+  const colors = ['#ff4466','#44aaff'];
+  const flash = document.getElementById('flash');
+  flash.style.background = colors[scorer];
+  flash.style.opacity = '0.55';
+  setTimeout(()=>{ flash.style.transition='opacity 0.6s'; flash.style.opacity='0'; }, 80);
+  setTimeout(()=>{ flash.style.transition=''; }, 700);
+
+  const pop = document.getElementById('goal-pop');
+  pop.textContent = 'GOAL! ' + scorerLabel(scorer);
+  pop.style.color = colors[scorer];
+  pop.style.textShadow = `0 0 30px ${colors[scorer]}`;
+  pop.style.opacity = '1';
+  pop.style.transform = 'translate(-50%,-50%) scale(0)';
+  pop.style.transition = 'transform 0.25s cubic-bezier(0.34,1.56,0.64,1), opacity 0.4s';
+  requestAnimationFrame(()=>{ pop.style.transform='translate(-50%,-50%) scale(1)'; });
+  setTimeout(()=>{
+    pop.style.transition='transform 0.3s ease-in, opacity 0.3s';
+    pop.style.transform='translate(-50%,-50%) scale(1.3)';
+    pop.style.opacity='0';
+  }, 1400);
+}
+
+function triggerGoal(scorer) {
+  state = 'goalCelebration';
+  celebrationTimer = CELEBRATION_DURATION;
+  score[scorer]++;
+  document.getElementById('score1').textContent = score[0];
+  document.getElementById('score2').textContent = score[1];
+  showGoalEffects(scorer);
+}
+
+// ── Timer ─────────────────────────────────────────────────────────────────────
+let timerAccum = 0;
+
+function updateTimer(dt) {
+  if (state !== 'playing') return;
+  timerAccum += dt;
+  if (timerAccum >= 1000) {
+    timerAccum -= 1000;
+    timeLeft = Math.max(0, timeLeft - 1);
+    updateTimerDisplay();
+    if (timeLeft === 0) handleTimeUp();
+  }
+}
+
+function updateTimerDisplay() {
+  const m=Math.floor(timeLeft/60), s=timeLeft%60;
+  document.getElementById('timer').textContent = m+':'+String(s).padStart(2,'0');
+  const el=document.getElementById('timer');
+  if (timeLeft<=30){el.style.color='#ff4466';el.style.textShadow='0 0 10px #ff4466';}
+  else             {el.style.color='#ffe066';el.style.textShadow='0 0 10px #ffe066';}
+}
+
+function handleTimeUp() {
+  if (score[0]===score[1]) {
+    suddenDeath=true; state='playing';
+    showSuddenDeathBanner();
+    document.getElementById('timer').textContent='SD';
+    document.getElementById('timer-label').textContent='SUDDEN DEATH';
+    document.getElementById('timer').style.color='#ff4466';
+    document.getElementById('timer').style.textShadow='0 0 14px #ff4466';
+  } else endGame();
+}
+
+function showSuddenDeathBanner() {
+  const el=document.getElementById('sudden-death-banner');
+  el.innerHTML='SUDDEN<br>DEATH!';
+  el.style.transition='none'; el.style.opacity='1';
+  setTimeout(()=>{ el.style.transition='opacity 0.8s'; el.style.opacity='0'; }, 2000);
+}
+
+// ── Winner screen ─────────────────────────────────────────────────────────────
+function endGame() {
+  state='winner';
+  showScreen('winner');
+  const title=document.getElementById('winner-title');
+  const fs   =document.getElementById('final-score');
+  const wn   =document.getElementById('winner-name');
+  fs.textContent = score[0]+' - '+score[1];
+
+  if (gameMode === 'online') {
+    const iWon  = score[myPlayerIndex] > score[1-myPlayerIndex];
+    const theyWon = score[1-myPlayerIndex] > score[myPlayerIndex];
+    if (iWon)      { title.textContent='YOU WIN!';    title.style.color='#ffe066'; title.style.textShadow='0 0 20px #ffe066'; wn.textContent='WELL PLAYED!'; wn.style.color='#ffe066'; }
+    else if(theyWon){title.textContent='YOU LOST!';   title.style.color='#ff4466'; title.style.textShadow='0 0 20px #ff4466'; wn.textContent='BETTER LUCK NEXT TIME'; wn.style.color='#ff4466'; }
+    else            {title.textContent="IT'S A DRAW!";title.style.color='#ffe066'; title.style.textShadow='0 0 20px #ffe066'; wn.textContent=''; }
+    return;
+  }
+  if (score[0]>score[1])      { title.textContent=gameMode==='1p'?'YOU WIN!':'PLAYER 1 WINS!';  title.style.color='#ff4466'; title.style.textShadow='0 0 20px #ff4466'; wn.textContent='ARROWS PLAYER'; wn.style.color='#ff4466'; }
+  else if (score[1]>score[0]) { title.textContent=gameMode==='1p'?'CPU WINS!':'PLAYER 2 WINS!'; title.style.color='#44aaff'; title.style.textShadow='0 0 20px #44aaff'; wn.textContent=gameMode==='1p'?'BETTER LUCK NEXT TIME':'WASD PLAYER'; wn.style.color='#44aaff'; }
+  else                        { title.textContent="IT'S A DRAW!"; title.style.color='#ffe066'; title.style.textShadow='0 0 20px #ffe066'; wn.textContent=''; }
+}
+
+// ── Main loop ─────────────────────────────────────────────────────────────────
+function gameLoop(ts) {
+  const dt = ts - lastTime;
+  lastTime = ts;
+
+  ctx.fillStyle='#0a0a0a'; ctx.fillRect(0,0,W,H);
+  drawPitch();
+
+  if (gameMode === 'online') {
+    // Online: server pushes positions; we just draw
+    if (state === 'playing' || state === 'goalCelebration') {
+      players.forEach(drawPlayer);
+      drawNetBadge(players[myPlayerIndex], 'YOU');
+      drawNetBadge(players[1-myPlayerIndex], 'OPP');
+      drawBall();
+    }
+  } else if (state === 'playing' || state === 'goalCelebration') {
+    if (state === 'playing') {
+      updatePlayer(players[0]);
+      if (gameMode==='1p') updateAI(dt); else updatePlayer(players[1]);
+      playerPlayerCollision();
+      players.forEach(playerBallCollision);
+      updateBall();
+      const g=checkGoal();
+      if (g>=0){ triggerGoal(g); initEntities(); if(suddenDeath) endGame(); }
+      updateTimer(dt);
+    } else {
+      celebrationTimer-=dt;
+      if (celebrationTimer<=0) state='playing';
+    }
+    players.forEach(drawPlayer);
+    if (gameMode==='1p') drawAIBadge(players[1]);
+    drawBall();
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+// ── Screen management ─────────────────────────────────────────────────────────
+const SCREENS = {
+  main:       'overlay',
+  'online-menu': 'online-menu-screen',
+  create:     'create-room-screen',
+  join:       'join-room-screen',
+  disconnect: 'disconnect-screen',
+  winner:     'winner-screen',
+};
+
+function showScreen(name) {
+  Object.values(SCREENS).forEach(id => {
+    document.getElementById(id).classList.add('hidden');
+  });
+  if (name && SCREENS[name]) document.getElementById(SCREENS[name]).classList.remove('hidden');
+}
+
+// ── Waiting animation ─────────────────────────────────────────────────────────
+let waitInterval = null;
+function startWaiting(el) {
+  let dots = 1;
+  el.textContent = 'Waiting for opponent…';
+  waitInterval = setInterval(() => {
+    dots = (dots % 3) + 1;
+    el.textContent = 'Waiting for opponent' + '…'.repeat(dots);
+  }, 600);
+}
+function stopWaiting() { clearInterval(waitInterval); waitInterval = null; }
+
+// ── startGame ─────────────────────────────────────────────────────────────────
+function startGame(mode, playerIndex) {
+  gameMode    = mode;
+  score       = [0, 0];
+  timeLeft    = 180;
+  suddenDeath = false;
+  timerAccum  = 0;
+  if (playerIndex !== undefined) myPlayerIndex = playerIndex;
+
+  document.getElementById('score1').textContent = '0';
+  document.getElementById('score2').textContent = '0';
+  document.getElementById('timer-label').textContent = 'TIME';
+  document.getElementById('timer').textContent = '3:00';
+  document.getElementById('timer').style.color = '#ffe066';
+  document.getElementById('timer').style.textShadow = '0 0 10px #ffe066';
+
+  document.getElementById('ai-badge').style.display  = 'none';
+  document.getElementById('net-badge').style.display = 'none';
+
+  if (mode === '1p') {
+    document.getElementById('p1-label').textContent = 'YOU ‹ARROWS›';
+    document.getElementById('p2-label').textContent = 'CPU';
+    document.getElementById('ai-badge').style.display = 'block';
+  } else if (mode === 'online') {
+    document.getElementById('p1-label').textContent = myPlayerIndex===0 ? 'YOU ‹ARROWS›' : 'OPPONENT';
+    document.getElementById('p2-label').textContent = myPlayerIndex===1 ? 'YOU ‹ARROWS›' : 'OPPONENT';
+    document.getElementById('net-badge').style.display = 'block';
+    // Reset net keys
+    netKeys.up=netKeys.down=netKeys.left=netKeys.right=false;
+    if (socket?.connected) socket.emit('keyState', { ...netKeys });
+  } else {
+    document.getElementById('p1-label').textContent = 'P1 <ARROWS>';
+    document.getElementById('p2-label').textContent = 'P2 <WASD>';
+  }
+
+  initEntities();
+  state = 'playing';
+  showScreen(null); // hide all overlays
+}
+
+function showMenu() {
+  state    = 'title';
+  gameMode = '2p';
+  showScreen('main');
+}
+
+// ── Online socket ─────────────────────────────────────────────────────────────
+function connectSocket() {
+  if (socket?.connected) return;
+  socket = io();
+
+  socket.on('roomCreated', ({ code }) => {
+    myPlayerIndex = 0;
+    document.getElementById('room-code-display').textContent = code;
+    showScreen('create');
+    startWaiting(document.getElementById('wait-status'));
+  });
+
+  socket.on('gameStart', ({ playerIndex }) => {
+    stopWaiting();
+    startGame('online', playerIndex);
+  });
+
+  socket.on('tick', d => {
+    if (gameMode !== 'online') return;
+    players[0].x = d.p0.x; players[0].y = d.p0.y;
+    players[1].x = d.p1.x; players[1].y = d.p1.y;
+    ball.x = d.bx; ball.y = d.by; ball.vx = d.bvx; ball.vy = d.bvy;
+
+    // Timer display (server is authoritative)
+    if (!d.sd) {
+      const m=Math.floor(d.tl/60), s=d.tl%60;
+      document.getElementById('timer').textContent = m+':'+String(s).padStart(2,'0');
+      const el=document.getElementById('timer');
+      if(d.tl<=30){el.style.color='#ff4466';el.style.textShadow='0 0 10px #ff4466';}
+      else         {el.style.color='#ffe066';el.style.textShadow='0 0 10px #ffe066';}
+    }
+    state = (d.ph === 'playing' || d.ph === 'goalCelebration') ? d.ph : state;
+  });
+
+  socket.on('goal', ({ scorer, score: s }) => {
+    score[0] = s[0]; score[1] = s[1];
+    document.getElementById('score1').textContent = score[0];
+    document.getElementById('score2').textContent = score[1];
+    showGoalEffects(scorer);
+  });
+
+  socket.on('suddenDeath', () => {
+    showSuddenDeathBanner();
+    document.getElementById('timer').textContent = 'SD';
+    document.getElementById('timer-label').textContent = 'SUDDEN DEATH';
+    document.getElementById('timer').style.color = '#ff4466';
+    document.getElementById('timer').style.textShadow = '0 0 14px #ff4466';
+  });
+
+  socket.on('gameEnd', ({ score: s }) => {
+    score[0] = s[0]; score[1] = s[1];
+    endGame();
+  });
+
+  socket.on('joinError', msg => {
+    document.getElementById('join-error').textContent = msg;
+  });
+
+  socket.on('opponentDisconnected', () => {
+    gameMode = '2p'; // stop online rendering
+    showScreen('disconnect');
+    document.getElementById('disconnect-msg').textContent = 'Your opponent disconnected.';
+    setTimeout(showMenu, 3000);
+  });
+
+  socket.on('disconnect', () => {
+    if (gameMode === 'online') {
+      gameMode = '2p';
+      showScreen('disconnect');
+      document.getElementById('disconnect-msg').textContent = 'Connection to server lost.';
+      setTimeout(showMenu, 3000);
+    }
+    stopWaiting();
+  });
+}
+
+// ── Button wiring ─────────────────────────────────────────────────────────────
+document.getElementById('btn1p').addEventListener('click', () => startGame('1p'));
+document.getElementById('btn2p').addEventListener('click', () => startGame('2p'));
+
+document.getElementById('btnOnline').addEventListener('click', () => {
+  if (typeof io === 'undefined') {
+    alert('Start the server first:\n  npm install\n  node server.js\nThen open http://localhost:3000');
+    return;
+  }
+  connectSocket();
+  showScreen('online-menu');
+});
+
+document.getElementById('btnOnlineBack').addEventListener('click', showMenu);
+
+document.getElementById('btnCreate').addEventListener('click', () => {
+  if (!socket?.connected) connectSocket();
+  socket.emit('createRoom');
+});
+
+document.getElementById('btnJoin').addEventListener('click', () => {
+  showScreen('join');
+  document.getElementById('join-error').textContent = '';
+  document.getElementById('code-input').value = '';
+  setTimeout(() => document.getElementById('code-input').focus(), 80);
+});
+
+document.getElementById('btnCancelCreate').addEventListener('click', () => {
+  stopWaiting();
+  if (socket?.connected) { socket.disconnect(); socket = null; }
+  showMenu();
+});
+
+document.getElementById('btnCancelJoin').addEventListener('click', () => {
+  showScreen('online-menu');
+  document.getElementById('join-error').textContent = '';
+});
+
+document.getElementById('btnJoinConfirm').addEventListener('click', () => {
+  const code = document.getElementById('code-input').value.trim().toUpperCase();
+  if (code.length !== 4) { document.getElementById('join-error').textContent = 'Enter a 4-letter code.'; return; }
+  document.getElementById('join-error').textContent = '';
+  if (!socket?.connected) connectSocket();
+  socket.emit('joinRoom', code);
+});
+
+// Code input — uppercase filter + Enter to submit
+const codeEl = document.getElementById('code-input');
+codeEl.addEventListener('input',   function() { this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,''); });
+codeEl.addEventListener('keydown', e => { if (e.key==='Enter') document.getElementById('btnJoinConfirm').click(); e.stopPropagation(); });
+codeEl.addEventListener('keyup',   e => e.stopPropagation());
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+  if (gameMode === 'online') { showMenu(); return; }
+  startGame(gameMode);
+});
+document.getElementById('menuBtn').addEventListener('click', showMenu);
+
+// Disable Online button if socket.io isn't loaded (file:// usage)
+if (typeof io === 'undefined') {
+  const ob = document.getElementById('btnOnline');
+  ob.classList.add('disabled');
+  ob.title = 'Run: node server.js, then open http://localhost:3000';
+}
+
+// Kick off render loop
+requestAnimationFrame(ts => { lastTime = ts; gameLoop(ts); });
+</script>
+</body>
+</html>
